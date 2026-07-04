@@ -10,7 +10,7 @@
 |---|---|---|
 | `GSBS_ADDR` | `:8080` | Listen address (e.g. `0.0.0.0:8080`) |
 | `GSBS_DB` | `gsbs.db` | Path to the SQLite database. Use a path in a mounted volume for persistence. |
-| `GSBS_SESSION_SECRET` | (insecure) | **Required in production.** Signs WebUI session cookies. Generate: `openssl rand -hex 32` |
+| `GSBS_SESSION_SECRET` | (required) | **Required — must be 32+ characters and not a placeholder or the server refuses to start** (since 4.0.0). Signs WebUI session cookies, CSRF tokens, and TOTP login tokens. Generate: `openssl rand -base64 32`. `GSBS_INSECURE_DEV_SECRET=1` bypasses the check for local dev only |
 | `GSBS_ADMIN_USERNAME` | (empty) | If set, only this username can access the `/admin` pages |
 | `GSBS_ALLOW_REGISTER` | `true` | Set `false` to block new user registrations in production |
 | `GSBS_SAVE_ROOT` | (unset) | When set, saves are stored as files on disk instead of SQLite BLOBs. Recommended: `/app/data/gamesaves` |
@@ -19,11 +19,22 @@
 | `GSBS_MAX_STORAGE_BYTES` | (unlimited) | Global storage limit in bytes; 0 = unlimited |
 | `GSBS_READ_ONLY` | `false` | Set `true` to disable push and delete (pull and read still work) |
 | `GSBS_SAVE_VERSION_RETENTION` | `8` | Save versions kept per slot (recommended 5–10) |
+| `GSBS_SAVE_VERSION_MAX_AGE_DAYS` | `0` | Also delete versions older than this many days (0 = off). The newest 3 versions per file always survive |
+| `GSBS_AUDIT_RETENTION_DAYS` | `180` | Days of audit-log history kept (pruned daily at 03:30; 0 = keep forever) |
+| `GSBS_MANIFEST_FETCH_RETENTION_DAYS` | `30` | Days of manifest-fetch log kept (0 = keep forever) |
+| `GSBS_STATS_RETENTION_DAYS` | `730` | Days of stats snapshots kept (0 = keep forever) |
 | `GSBS_LOG_LEVEL` | `info` | Structured log level: `debug`, `info`, `warn`, `error` |
+| `GSBS_LOG_MAX_BYTES` | `20971520` | Rotate the server log file at this size in bytes (0 = never rotate) |
+| `GSBS_LOG_MAX_BACKUPS` | `3` | Rotated log files kept (`server.log.1` … `.N`) |
 | `GSBS_SERVICE_LOG_PATH` | `C:\ProgramData\GSBS\logs\server.log` (Windows service mode) | Preferred file path for server logs (used by service mode and by console mode when set) |
 | `GSBS_LOG_FILE` | (unset) | Legacy/compatibility file path for server logs when `GSBS_SERVICE_LOG_PATH` is not set |
 | `GSBS_TOKEN_MAX_AGE` | `2160h` | Max client token lifetime (default 90 days) |
 | `GSBS_TRUST_PROXY` | (unset) | Trust `X-Forwarded-For` / `X-Real-IP` from reverse proxy |
+| `GSBS_TOTP_KEY_FILE` | `<db dir>/gsbs-keys/totp.key` | At-rest encryption key file for 2FA secrets (auto-created 0600). **Back it up with the database** |
+| `GSBS_BACKUP_DIR` | `<db dir>/backups` | Destination for scheduled backups; setting it also enables the schedule |
+| `GSBS_BACKUP_CRON` | `0 5 * * *` | Backup schedule override (admin setting otherwise) |
+| `GSBS_BACKUP_S3_ENDPOINT` | (unset) | S3-compatible endpoint for offsite upload (e.g. `s3.eu-central-1.amazonaws.com`, `minio.lan:9000`) |
+| `GSBS_BACKUP_S3_BUCKET` / `_ACCESS_KEY` / `_SECRET_KEY` / `_PREFIX` / `_INSECURE` | (unset) | Bucket, credentials (env-only — never stored in the DB), optional key prefix, `_INSECURE=1` for plain HTTP |
 | `GSBS_METRICS_TOKEN` | (unset) | Bearer token required to access `/metrics` |
 
 ### Rate limiting

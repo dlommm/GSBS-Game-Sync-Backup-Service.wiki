@@ -10,7 +10,7 @@
 - Go 1.25+
 - Node.js (for WebUI CSS compilation via Tailwind)
 - CGO enabled (default; required for SQLite)
-- Linux build deps for the client: `libayatana-appindicator3-dev`, `libgtk-3-dev`, `pkg-config`, `gcc`
+- Linux build deps: `gcc` (cgo, for the SQLite server build — the tray client is pure Go)
 
 ```bash
 git clone https://github.com/dlommm/GSBS--Game-Sync---Backup-Service-.git
@@ -211,3 +211,7 @@ We aim to acknowledge reports within 72 hours.
 - [API Reference](API-Reference)
 - [How It Works](How-It-Works)
 - [Upgrading](Upgrading)
+
+## Translations
+
+English is the source of truth in `pkg/i18n/locales/en.json`. Add a language by copying it to `pkg/i18n/locales/<code>.json`, translating the values (keys unchanged; missing keys fall back to English; keep `{0}`/`{1}` placeholders). The new language then appears in **Settings → Language**. Run `go test ./pkg/i18n/` — it fails if a translation defines a key that English doesn't have.

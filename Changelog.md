@@ -2,7 +2,91 @@
 
 > All notable changes to GSBS, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
-For the complete machine-readable changelog, see [CHANGELOG.md](https://github.com/dlommm/GSBS--Game-Sync---Backup-Service-/blob/main/CHANGELOG.md) in the repository.
+For the complete machine-readable changelog, see [CHANGELOG.md](https://github.com/dlommm/GSBS--Game-Sync---Backup-Service-/blob/main/CHANGELOG.md) in the repository. This page summarizes the highlights of each release.
+
+---
+
+## [4.0.0] — 2026-07-04
+
+Major release: security & reliability audit fixes plus new flagship features.
+
+### Added
+
+- **Zero-config first run + web setup wizard**: no required environment variables — the server auto-generates its session secret and opens a browser wizard to create the admin account (first user = admin) and pick options. Settings resolve `env > database > default`. See [Installation](Installation).
+- **Game-aware sync**: the client defers a game's pushes and pulls while it is running and flushes immediately on exit (on by default; not available under Flatpak).
+- **Built-in server backups + restore**: scheduled tar.zst archives (DB snapshot + keys + saves), local retention, optional S3 upload, `gsbs-server restore` command, docs/RESTORE.md runbook.
+- **Notifications**: webhook/Discord/ntfy alerts for conflicts, quota, new devices/logins, backup results, and stale devices — server-wide and per-user.
+- **Save export & import**: real save bytes as zip archives (per game or whole account, optional version history), importable into any GSBS server; `gsbs-client export` downloads and decrypts locally.
+- **Per-game controls**: version-retention overrides (server) and conflict-policy overrides (client); Devices page shows app versions.
+- **Localization framework**: English source-of-truth catalog with per-key fallback and a Settings language picker; drop-in JSON translations (English-only this release).
+- Weekly **data-integrity verification** job with admin overview findings + "Verify now" (encrypted saves are skipped by design).
+- **History pruning** (audit log 180d, manifest fetches 30d, stats snapshots 730d; `GSBS_*_RETENTION_DAYS`, `0` = forever) and optional age-based save-version pruning (`GSBS_SAVE_VERSION_MAX_AGE_DAYS`, keeps newest 3 per file).
+- **Server log rotation** (20 MiB × 3 by default; `GSBS_LOG_MAX_BYTES` / `GSBS_LOG_MAX_BACKUPS`).
+- **Disk-full protection**: pushes get HTTP 507 before any bytes land when the volume is nearly full; clients retry from their outbox.
+
+### Security
+
+- **2FA secrets encrypted at rest** (key file `gsbs-keys/totp.key` beside the database — back it up together with the DB; see [Upgrading](Upgrading)).
+- **Save encryption upgrades to Argon2id automatically** once every device on an account runs ≥ 4.0.0 (mixed fleets keep the legacy format; `crypto_v2` config pins either way).
+- **Password changes log out all other devices and browsers**; enabling 2FA revokes client tokens; TOTP codes are single-use.
+- HTTP timeouts + write deadlines (Slowloris protection), server-verified content hashes, capped gzip bodies, optional strict overwrite protection for pre-4.0 clients.
+- Supply chain: signed build-provenance attestations + SPDX SBOM on releases, CodeQL, Dependabot, `errcheck`/`gosec` linting, Go 1.26.
+- **Storage quotas are now real limits**: enforced atomically inside the write transaction and counting version history. Over-quota users are grandfathered (shrink/replace allowed, growth blocked). Dashboards show the new usage figure with 80%/over warnings. See [Upgrading](Upgrading).
+- WebUI two-factor (TOTP) verification and registration are now rate-limited like password login.
+- `GSBS_SESSION_SECRET` is now **optional** — auto-generated into `gsbs-keys/` if unset; a *set* value must still be 32+ characters and not a placeholder. See [Upgrading](Upgrading).
+- The auto-generated `/metrics` token is no longer logged in cleartext; compose files gained `no-new-privileges` and resource limits.
+
+### Fixed
+
+- **Multi-device correctness:** a new device's first sync can no longer overwrite another machine's save (safety precondition always on); clock differences within 2 minutes surface conflicts instead of silently picking a winner; startup reconciliation refuses to upload blindly when the server can't be reached; slow in-place game writes are re-checked before pushing so torn snapshots never upload.
+- A failed database transaction can no longer destroy a save file in filesystem storage mode (content is staged and only promoted after commit).
+- Client save writes (pulled saves, outbox, conflict records) are now fsynced before the atomic rename — durable across power loss.
+- Locked-file detection on Windows uses the OS error code, so it works on localized (non-English) Windows.
+- Pulls for legacy server rows without a content hash now respect the conflict policy instead of overwriting the local file.
+
+### Changed
+
+- The `.deb` no longer depends on `libayatana-appindicator3` (the tray is pure-Go D-Bus). GNOME needs the AppIndicator extension for the tray icon.
+- CI: Windows race-detector tests, a Flatpak-parity client build check, pinned release tooling.
+
+## [3.2.3] — 2026-06-26
+
+- Cover art resolves for games whose Steam App ID lives only in the PCGW infobox (e.g. *The Witcher 3*).
+- "No art" results are no longer cached forever — the negative cache expires after 7 days and self-heals.
+
+## [3.2.2] — 2026-06-26
+
+- **Game cover art on My Games**: real Steam covers fetched server-side from Steam's CDN, cached on disk (`GSBS_COVER_ROOT`), served locally at `/covers/{game_id}`. Browsers never call Steam directly; games without art keep the generated icon tile.
+
+## [3.2.1] — 2026-06-25
+
+- Dashboard Recent Activity is now tabbed (All / Saves / Devices / Security); Admin overview opens with a branded About card; S3 sync history.
+
+## [3.2.0] — 2026-06-25
+
+- **My Games page** — grid/list browser with per-game health, search, filters, CSV/JSON export, and bulk delete.
+- **Game detail page** — metric cards, save-file explorer with inline text preview, insights sidebar.
+- **Insights page** — per-day sync-volume chart, top games by storage, device backup-health alerts.
+- **Devices page** — live online/offline status, rename, revoke. **Command palette** (`Ctrl`/`⌘`+`K`).
+- Schema migration (v21): save versions record the writing device and per-version byte change.
+
+## [3.1.x] — 2026-06-24
+
+- **3.1.7** — Linux/Proton: saves now actually upload (watch paths store the resolved `compatdata` path instead of the raw Windows template).
+- **3.1.6** — nested save files upload again; accurate Proton-aware readiness diagnostics.
+- **3.1.5** — Steam Windows games appear and resolve on Linux (server fills `steam_app_ids` from the PCGW infobox at serve time).
+- **3.1.4** — games that save directly in the home folder sync as specific named files, non-recursively; reconcile honors non-recursive rules.
+- **3.1.3** — **critical:** the client refuses to watch the home directory or top-level system roots; per-game "Delete all" added to purge accidental uploads.
+- **3.1.2** — Flatpak tray icon renders in the sandbox (pure-Go StatusNotifierItem tray); Flatpak moved to the Freedesktop 24.08 runtime.
+- **3.1.1** — Dashboard "Synced Saves" is a collapsible Game → category → files tree with real file names.
+
+## [3.0.x] — 2026-06-18
+
+- **Manifest bundle sync (GitHub mode)** — pre-built PCGW bundles with ETag skip, smart merge, deltas, and admin toggle; fresh installs default to `github`.
+- **Encrypted saves now dedup** — change detection keys off the plaintext hash, so unchanged encrypted saves are skipped instead of re-uploaded every cycle.
+- **Crash-safe server saves** — disk-backed writes use temp file + fsync + atomic rename.
+- **First-push overwrite guard** — fresh clients send `X-GSBS-If-Absent`; the server 409s instead of clobbering another machine's save (for `keep_local`/`keep_server` policies).
+- Client manifest v2 pagination fixes (full catalog downloads, truncated-cache recovery).
 
 ---
 

@@ -74,14 +74,35 @@ Clients receive 429 when they exceed per-user or per-IP rate limits. Defaults ar
 
 ### Tray icon missing (Linux)
 
-The tray requires AppIndicator / StatusNotifierItem support:
+The tray is pure-Go D-Bus (StatusNotifierItem) — no appindicator libraries are needed, but your desktop must run an SNI host:
 
-- **Debian/Ubuntu:** `sudo apt install libayatana-appindicator3-1 xdg-utils`
-- **Fedora:** `sudo dnf install libappindicator-gtk3 xdg-utils`
-- **GNOME:** Install the *AppIndicator and KStatusNotifierItem Support* extension.
+- **GNOME:** Install the *AppIndicator and KStatusNotifierItem Support* extension (GNOME has no built-in tray).
 - **KDE / Xfce / Cinnamon:** Usually works out of the box.
+- `xdg-utils` is used for opening links (`sudo apt install xdg-utils` / `sudo dnf install xdg-utils`).
 
 Run `gsbs-client --console` to verify the client starts correctly without a tray.
+
+### Flatpak: games on another drive aren't discovered or synced
+
+The sandbox grants home, the default Steam/Heroic/Lutris/Bottles data dirs, and `/run/media` (SD cards). A Steam library on another internal drive (e.g. `/mnt/games`) is invisible until you grant it:
+
+```bash
+flatpak override --user io.github.dlommm.GSBS --filesystem=/mnt/games
+```
+
+or add the path in **Flatseal → GSBS → Filesystem**, then restart the client. GSBS shows a one-time "limited access" notification when it detects a blocked save folder.
+
+### Flatpak: login token isn't remembered
+
+The client stores tokens in the Secret Service keyring. On systems without one, fall back to an on-disk token:
+
+```bash
+flatpak override --user io.github.dlommm.GSBS --env=GSBS_TOKEN_STORE=file
+```
+
+### Flatpak: no update option in the tray
+
+By design — sandboxed installs update via `flatpak update` or your software center, not the in-app updater.
 
 ### "Not logged in" / 401 errors
 
@@ -200,3 +221,15 @@ curl https://your-server/api/health?ready=1
 - [Server Configuration](Server-Configuration)
 - [Upgrading](Upgrading)
 - [FAQ](FAQ)
+
+## 2FA fails after restoring a server backup
+
+Since 4.0.0, 2FA secrets are encrypted with a key file kept next to the database (`gsbs-keys/totp.key`). Restoring the DB **without** that file makes TOTP fail closed. Restore `gsbs-keys/` from the same backup, or disable 2FA for the user directly in SQLite and re-enroll:
+
+```bash
+sqlite3 /path/to/gsbs.db "UPDATE users SET totp_enabled = 0, totp_secret = '' WHERE username = 'NAME';"
+```
+
+## Conflict on a new machine's first sync
+
+Expected since 4.0.0: a fresh device that pushes a save which already exists on the server with different content records a **conflict** instead of overwriting it. Resolve from the tray (Conflicts → Keep local / Use server) or the WebUI.
